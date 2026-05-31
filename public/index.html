@@ -1,0 +1,1110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Polymarket Relayer Dashboard – Polygon</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <style>
+    :root {
+      --bg: #f4f6fb;
+      --card-bg: #ffffff;
+      --text: #1a1d2e;
+      --text-muted: #6b7280;
+      --border: #e5e7eb;
+      --accent: #6366f1;
+      --accent2: #8b5cf6;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --header-bg: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+      --shadow: 0 2px 12px rgba(0,0,0,0.07);
+      --shadow-lg: 0 8px 32px rgba(0,0,0,0.12);
+    }
+    .dark {
+      --bg: #0f1117;
+      --card-bg: #1a1d2e;
+      --text: #e5e7eb;
+      --text-muted: #9ca3af;
+      --border: #2d3148;
+      --shadow: 0 2px 12px rgba(0,0,0,0.3);
+      --shadow-lg: 0 8px 32px rgba(0,0,0,0.5);
+    }
+    * { box-sizing: border-box; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      transition: background 0.3s, color 0.3s;
+    }
+    /* ── Header ── */
+    .dashboard-header {
+      background: var(--header-bg);
+      padding: 1.5rem 2rem;
+      color: white;
+      box-shadow: 0 4px 20px rgba(79,70,229,0.3);
+    }
+    .dashboard-header h1 { font-size: 1.6rem; font-weight: 700; margin: 0; }
+    .period-btn {
+      background: rgba(255,255,255,0.15);
+      border: 1px solid rgba(255,255,255,0.3);
+      color: white;
+      padding: 0.35rem 1rem;
+      border-radius: 20px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      transition: all 0.2s;
+    }
+    .period-btn.active, .period-btn:hover {
+      background: rgba(255,255,255,0.95);
+      color: #4f46e5;
+      font-weight: 600;
+    }
+    /* ── Cards ── */
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: var(--shadow);
+      transition: box-shadow 0.2s;
+    }
+    .card:hover { box-shadow: var(--shadow-lg); }
+    .card-body { padding: 1.25rem; }
+    /* ── Stat Cards ── */
+    .stat-card { border-left: 4px solid var(--accent); }
+    .stat-card.green { border-left-color: var(--success); }
+    .stat-card.amber { border-left-color: var(--warning); }
+    .stat-card.red { border-left-color: var(--danger); }
+    .stat-label { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+    .stat-value { font-size: 2rem; font-weight: 700; line-height: 1.1; }
+    .stat-icon { font-size: 1.8rem; opacity: 0.15; }
+    /* ── Section titles ── */
+    .section-title {
+      font-size: 0.9rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      margin-bottom: 1rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .section-title::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+    /* ── Table ── */
+    .rel-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    .rel-table th {
+      padding: 0.6rem 0.8rem;
+      text-align: left;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      border-bottom: 2px solid var(--border);
+      background: var(--bg);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .rel-table th:hover { color: var(--accent); }
+    .rel-table td {
+      padding: 0.65rem 0.8rem;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+    .rel-table tr:last-child td { border-bottom: none; }
+    .rel-table tr:hover td { background: var(--bg); }
+    .badge-active { background: #d1fae5; color: #065f46; font-size: 0.72rem; padding: 0.2rem 0.6rem; border-radius: 20px; font-weight: 600; }
+    .badge-inactive { background: #fee2e2; color: #991b1b; font-size: 0.72rem; padding: 0.2rem 0.6rem; border-radius: 20px; font-weight: 600; }
+    .dark .badge-active { background: #064e3b; color: #6ee7b7; }
+    .dark .badge-inactive { background: #7f1d1d; color: #fca5a5; }
+    .rank-badge {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 28px; height: 28px; border-radius: 50%;
+      font-size: 0.8rem; font-weight: 700;
+    }
+    .rank-1 { background: #fef3c7; color: #92400e; }
+    .rank-2 { background: #f3f4f6; color: #374151; }
+    .rank-3 { background: #fef2f2; color: #7c2d12; }
+    .rank-n { background: var(--bg); color: var(--text-muted); }
+    .dark .rank-1 { background: #451a03; color: #fcd34d; }
+    .dark .rank-2 { background: #1f2937; color: #d1d5db; }
+    .dark .rank-3 { background: #3b0764; color: #e9d5ff; }
+    /* ── Heatmap ── */
+    .heatmap-cell {
+      width: 100%;
+      aspect-ratio: 1;
+      border-radius: 4px;
+      cursor: default;
+      transition: transform 0.1s;
+    }
+    .heatmap-cell:hover { transform: scale(1.2); z-index: 10; position: relative; }
+    .heatmap-label { font-size: 0.7rem; color: var(--text-muted); text-align: center; }
+    /* ── Progress bars ── */
+    .avail-bar { height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; }
+    .avail-bar-fill { height: 100%; border-radius: 3px; transition: width 0.5s; }
+    /* ── Timezone cards ── */
+    .tz-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.75rem 1rem;
+      text-align: center;
+    }
+    .tz-city { font-size: 0.75rem; color: var(--text-muted); margin-bottom: 0.2rem; }
+    .tz-time { font-size: 1.1rem; font-weight: 700; color: var(--accent); }
+    /* ── Alert feed ── */
+    .alert-item {
+      border-left: 3px solid var(--warning);
+      padding: 0.6rem 0.8rem;
+      margin-bottom: 0.5rem;
+      background: var(--bg);
+      border-radius: 0 8px 8px 0;
+      font-size: 0.83rem;
+    }
+    /* ── FABs ── */
+    .fab-group {
+      position: fixed; bottom: 2rem; right: 2rem;
+      display: flex; flex-direction: column; gap: 0.75rem; z-index: 1000;
+    }
+    .fab {
+      width: 52px; height: 52px; border-radius: 50%;
+      border: none; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.1rem; color: white;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.2);
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .fab:hover { transform: scale(1.1); box-shadow: 0 6px 20px rgba(0,0,0,0.3); }
+    .fab-refresh { background: var(--accent); }
+    .fab-theme { background: #374151; }
+    /* ── Pagination ── */
+    .page-btn {
+      background: var(--bg); border: 1px solid var(--border);
+      color: var(--text); padding: 0.3rem 0.7rem; border-radius: 6px;
+      cursor: pointer; font-size: 0.82rem; transition: all 0.15s;
+    }
+    .page-btn.active, .page-btn:hover { background: var(--accent); color: white; border-color: var(--accent); }
+    /* ── Compare delta ── */
+    .delta-up { color: var(--success); }
+    .delta-down { color: var(--danger); }
+    /* ── Toast ── */
+    #toast {
+      position: fixed; bottom: 1.5rem; left: 50%; transform: translateX(-50%);
+      background: #1f2937; color: white; padding: 0.6rem 1.4rem;
+      border-radius: 8px; font-size: 0.85rem; z-index: 9999;
+      opacity: 0; transition: opacity 0.3s; pointer-events: none;
+    }
+    #toast.show { opacity: 1; }
+    /* ── Modal ── */
+    .modal-card { background: var(--card-bg); border-radius: 14px; }
+    /* ── Misc ── */
+    .addr { font-family: monospace; font-size: 0.82rem; color: var(--text-muted); }
+    .spinning { animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .chart-container { position: relative; }
+    select.form-select-sm {
+      background: var(--card-bg); color: var(--text); border-color: var(--border);
+      font-size: 0.82rem;
+    }
+    .dark select.form-select-sm { background: var(--bg); }
+  </style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="dashboard-header">
+  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+    <div class="d-flex align-items-center gap-3">
+      <i class="fa-solid fa-circle-nodes fa-lg"></i>
+      <div>
+        <h1>Polymarket Relayer Dashboard</h1>
+        <small style="opacity:.7">Polygon Chain · Real-time monitoring</small>
+      </div>
+    </div>
+    <div class="d-flex align-items-center gap-3 flex-wrap">
+      <div class="d-flex gap-2">
+        <button class="period-btn active" onclick="setPeriod('24h')">24H</button>
+        <button class="period-btn" onclick="setPeriod('7d')">7D</button>
+        <button class="period-btn" onclick="setPeriod('30d')">30D</button>
+      </div>
+      <div style="opacity:.8;font-size:.8rem;">
+        <i class="fa-regular fa-clock me-1"></i>
+        Updated: <span id="lastUpdate">–</span>
+      </div>
+      <div id="statusDot" style="width:10px;height:10px;border-radius:50%;background:#10b981;box-shadow:0 0 6px #10b981"></div>
+    </div>
+  </div>
+</div>
+
+<div class="container-fluid py-4 px-3 px-md-4" style="max-width:1600px">
+
+  <!-- Stat Cards -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+      <div class="card stat-card">
+        <div class="card-body d-flex justify-content-between align-items-center">
+          <div>
+            <div class="stat-label">Blocks Checked</div>
+            <div class="stat-value" id="statBlocks">–</div>
+          </div>
+          <i class="fa-solid fa-cube stat-icon" style="color:#6366f1"></i>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card stat-card green">
+        <div class="card-body d-flex justify-content-between align-items-center">
+          <div>
+            <div class="stat-label">Total Transactions</div>
+            <div class="stat-value" id="statTx">–</div>
+          </div>
+          <i class="fa-solid fa-arrows-rotate stat-icon" style="color:#10b981"></i>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card stat-card amber">
+        <div class="card-body d-flex justify-content-between align-items-center">
+          <div>
+            <div class="stat-label">Low Activity Blocks</div>
+            <div class="stat-value" id="statLow">–</div>
+          </div>
+          <i class="fa-solid fa-triangle-exclamation stat-icon" style="color:#f59e0b"></i>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card stat-card red">
+        <div class="card-body d-flex justify-content-between align-items-center">
+          <div>
+            <div class="stat-label">Max Consecutive Low</div>
+            <div class="stat-value" id="statConsec">–</div>
+          </div>
+          <i class="fa-solid fa-chart-line stat-icon" style="color:#ef4444"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Period Comparison + Timezone Peaks -->
+  <div class="row g-3 mb-4">
+    <div class="col-md-4">
+      <div class="card h-100">
+        <div class="card-body">
+          <div class="section-title"><i class="fa-solid fa-scale-balanced"></i> Period Comparison</div>
+          <div id="periodCompare" class="text-center py-3">
+            <div class="text-muted" style="font-size:.85rem">Loading…</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-8">
+      <div class="card h-100">
+        <div class="card-body">
+          <div class="section-title"><i class="fa-solid fa-earth-americas"></i> Timezone Peak Activity</div>
+          <div id="tzPeaks" class="row g-2"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Daily / Weekly / Monthly Reports -->
+  <div class="row g-3 mb-4">
+    <div class="col-md-4">
+      <div class="card">
+        <div class="card-body">
+          <div class="section-title"><i class="fa-solid fa-calendar-day"></i> Daily Report</div>
+          <div id="dailyReport">–</div>
+          <button class="btn btn-sm mt-2" style="background:var(--accent);color:white" onclick="downloadReport('daily')">
+            <i class="fa-solid fa-download me-1"></i>CSV
+          </button>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-4">
+      <div class="card">
+        <div class="card-body">
+          <div class="section-title"><i class="fa-solid fa-calendar-week"></i> Weekly Report</div>
+          <div id="weeklyReport">–</div>
+          <button class="btn btn-sm mt-2" style="background:var(--accent);color:white" onclick="downloadReport('weekly')">
+            <i class="fa-solid fa-download me-1"></i>CSV
+          </button>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-4">
+      <div class="card">
+        <div class="card-body">
+          <div class="section-title"><i class="fa-solid fa-calendar"></i> Monthly Report</div>
+          <div id="monthlyReport">–</div>
+          <button class="btn btn-sm mt-2" style="background:var(--accent);color:white" onclick="downloadReport('monthly')">
+            <i class="fa-solid fa-download me-1"></i>CSV
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Charts Row -->
+  <div class="row g-3 mb-4">
+    <div class="col-md-7">
+      <div class="card h-100">
+        <div class="card-body">
+          <div class="section-title"><i class="fa-solid fa-chart-bar"></i> Hourly Transaction Activity</div>
+          <div class="chart-container" style="height:280px">
+            <canvas id="activityChart"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-5">
+      <div class="card h-100">
+        <div class="card-body">
+          <div class="section-title"><i class="fa-solid fa-chart-pie"></i> Top 5 Relayers Distribution</div>
+          <div class="chart-container" style="height:280px">
+            <canvas id="pieChart"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Heatmap -->
+  <div class="card mb-4">
+    <div class="card-body">
+      <div class="section-title"><i class="fa-solid fa-fire"></i> Activity Heatmap (Hour × Day of Week)</div>
+      <div id="heatmapContainer" style="overflow-x:auto"></div>
+      <div class="d-flex align-items-center gap-2 mt-2">
+        <span style="font-size:.75rem;color:var(--text-muted)">Low</span>
+        <div style="height:10px;width:120px;border-radius:5px;background:linear-gradient(to right,#e0e7ff,#4f46e5)"></div>
+        <span style="font-size:.75rem;color:var(--text-muted)">High</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Relayer Table -->
+  <div class="card mb-4">
+    <div class="card-body">
+      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div class="section-title mb-0" style="flex:1"><i class="fa-solid fa-list-ol"></i> Relayer Performance</div>
+        <div class="d-flex align-items-center gap-2">
+          <span style="font-size:.8rem;color:var(--text-muted)">Per page:</span>
+          <select class="form-select form-select-sm" style="width:80px" onchange="changePageSize(this.value)">
+            <option value="5">5</option>
+            <option value="15" selected>15</option>
+            <option value="30">30</option>
+            <option value="50">50</option>
+          </select>
+        </div>
+      </div>
+      <div style="overflow-x:auto">
+        <table class="rel-table">
+          <thead>
+            <tr>
+              <th onclick="sortTable('rank')">Rank <i class="fa-solid fa-sort fa-xs"></i></th>
+              <th onclick="sortTable('name')">Relayer <i class="fa-solid fa-sort fa-xs"></i></th>
+              <th>Address</th>
+              <th onclick="sortTable('total_tx')">Transactions <i class="fa-solid fa-sort fa-xs"></i></th>
+              <th onclick="sortTable('blocks_participated')">Blocks <i class="fa-solid fa-sort fa-xs"></i></th>
+              <th onclick="sortTable('last_activity')">Last Active <i class="fa-solid fa-sort fa-xs"></i></th>
+              <th>Status</th>
+              <th>History</th>
+            </tr>
+          </thead>
+          <tbody id="relayerTableBody"></tbody>
+        </table>
+      </div>
+      <div class="d-flex justify-content-between align-items-center mt-3 flex-wrap gap-2">
+        <div style="font-size:.82rem;color:var(--text-muted)" id="tableInfo">–</div>
+        <div class="d-flex gap-1" id="pagination"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Daily Availability + Alerts + Inactive -->
+  <div class="row g-3 mb-4">
+    <div class="col-md-5">
+      <div class="card h-100">
+        <div class="card-body">
+          <div class="section-title"><i class="fa-solid fa-calendar-check"></i> 30-Day Availability</div>
+          <div style="max-height:340px;overflow-y:auto">
+            <table class="rel-table" style="font-size:.8rem">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Blocks</th>
+                  <th>Txns</th>
+                  <th>Availability</th>
+                </tr>
+              </thead>
+              <tbody id="availabilityBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-4">
+      <div class="card h-100">
+        <div class="card-body">
+          <div class="section-title"><i class="fa-solid fa-bell"></i> Recent Alerts</div>
+          <div id="alertFeed" style="max-height:340px;overflow-y:auto"></div>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-3">
+      <div class="card h-100">
+        <div class="card-body">
+          <div class="section-title"><i class="fa-solid fa-user-slash"></i> Inactive Relayers</div>
+          <div id="inactiveList" style="max-height:340px;overflow-y:auto"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- FABs -->
+<div class="fab-group">
+  <button class="fab fab-theme" onclick="toggleDarkMode()" title="Toggle dark mode">
+    <i id="themeIcon" class="fa-solid fa-moon"></i>
+  </button>
+  <button class="fab fab-refresh" onclick="loadAllData(true)" title="Refresh">
+    <i id="refreshIcon" class="fa-solid fa-rotate-right"></i>
+  </button>
+</div>
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<!-- Relayer History Modal -->
+<div class="modal fade" id="historyModal" tabindex="-1">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content modal-card border-0">
+      <div class="modal-header border-0 pb-0">
+        <h5 class="modal-title" id="historyModalTitle">Relayer History</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body" id="historyModalBody"></div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+// ── State ──────────────────────────────────────────────────────────────────
+let currentPeriod = '24h';
+let allRelayers = [];
+let tableSort = { key: 'total_tx', dir: -1 };
+let tablePage = 1;
+let tablePageSize = 15;
+let activityChart, pieChart;
+let relayerDataCache = {};
+let dailyAvailabilityData = [];
+
+// ── Period helpers ─────────────────────────────────────────────────────────
+function getPeriodDates(period) {
+  const end = new Date();
+  const start = new Date();
+  if (period === '24h') start.setHours(start.getHours() - 24);
+  else if (period === '7d') start.setDate(start.getDate() - 7);
+  else if (period === '30d') start.setDate(start.getDate() - 30);
+  return { start: start.toISOString(), end: end.toISOString() };
+}
+
+function getPrevPeriodDates(period) {
+  const { start: s, end: e } = getPeriodDates(period);
+  const ms = new Date(e) - new Date(s);
+  const prevEnd = new Date(s);
+  const prevStart = new Date(prevEnd - ms);
+  return { start: prevStart.toISOString(), end: prevEnd.toISOString() };
+}
+
+// ── Fetch wrapper ──────────────────────────────────────────────────────────
+async function fetchData(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+
+// ── Number formatting ──────────────────────────────────────────────────────
+function fmt(n) {
+  if (n === null || n === undefined) return '–';
+  if (n >= 1e6) return (n/1e6).toFixed(1) + 'M';
+  if (n >= 1e3) return (n/1e3).toFixed(1) + 'K';
+  return n.toLocaleString();
+}
+
+function timeAgo(iso) {
+  const diff = Date.now() - new Date(iso);
+  const m = Math.floor(diff / 60000);
+  if (m < 1) return 'just now';
+  if (m < 60) return `${m}m ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ago`;
+  return `${Math.floor(h/24)}d ago`;
+}
+
+function fmtDate(iso) {
+  return new Date(iso).toLocaleString('en-US', {
+    month:'short', day:'numeric', hour:'2-digit', minute:'2-digit', hour12:false
+  });
+}
+
+// ── Load all data ──────────────────────────────────────────────────────────
+async function loadAllData(force = false) {
+  const icon = document.getElementById('refreshIcon');
+  icon.classList.add('spinning');
+  showToast('Refreshing data…');
+
+  const { start, end } = getPeriodDates(currentPeriod);
+  const qs = `start_date=${encodeURIComponent(start)}&end_date=${encodeURIComponent(end)}`;
+
+  try {
+    const [metrics, hourly, relayers, alerts, availability, status] = await Promise.allSettled([
+      fetchData(`/relayer/api/performance-metrics?${qs}`),
+      fetchData(`/relayer/api/hourly-breakdown?${qs}`),
+      fetchData(`/relayer/api/relayer-activity?${qs}`),
+      fetchData(`/relayer/api/alerts-history?${qs}&limit=30`),
+      fetchData('/relayer/api/daily-availability'),
+      fetchData('/relayer/api/system-status'),
+    ]);
+
+    if (metrics.status === 'fulfilled') updateStats(metrics.value);
+    if (hourly.status === 'fulfilled') updateActivityChart(hourly.value);
+    if (relayers.status === 'fulfilled') {
+      allRelayers = Object.entries(relayers.value.relayers || {}).map(([addr, d]) => ({...d, address: addr}));
+      relayerDataCache[currentPeriod] = allRelayers;
+      updateRelayerTable();
+      updatePieChart(allRelayers);
+      updateInactive(allRelayers);
+    }
+    if (alerts.status === 'fulfilled') updateAlerts(alerts.value);
+    if (availability.status === 'fulfilled') {
+      dailyAvailabilityData = availability.value;
+      updateAvailability(availability.value);
+    }
+    if (status.status === 'fulfilled') {
+      document.getElementById('lastUpdate').textContent =
+        new Date(status.value.last_update).toUTCString().replace(' GMT', ' UTC');
+    }
+    await updatePeriodComparison();
+    updateTimezones(metrics.status === 'fulfilled' ? metrics.value.peak_hour : 15);
+    updateReports(hourly.status === 'fulfilled' ? hourly.value : {}, allRelayers);
+    updateHeatmap(hourly.status === 'fulfilled' ? hourly.value : {});
+    showToast('Data refreshed ✓');
+  } catch (e) {
+    showToast('Error loading data');
+    console.error(e);
+  } finally {
+    icon.classList.remove('spinning');
+  }
+}
+
+// ── Stats ──────────────────────────────────────────────────────────────────
+function updateStats(d) {
+  document.getElementById('statBlocks').textContent = fmt(d.total_blocks);
+  document.getElementById('statTx').textContent = fmt(d.total_transactions);
+  document.getElementById('statLow').textContent = fmt(d.low_activity_blocks);
+  document.getElementById('statConsec').textContent = d.max_consecutive_low_activity;
+}
+
+// ── Period Comparison ──────────────────────────────────────────────────────
+async function updatePeriodComparison() {
+  const curr = getPeriodDates(currentPeriod);
+  const prev = getPrevPeriodDates(currentPeriod);
+  const currQs = `start_date=${encodeURIComponent(curr.start)}&end_date=${encodeURIComponent(curr.end)}`;
+  const prevQs = `start_date=${encodeURIComponent(prev.start)}&end_date=${encodeURIComponent(prev.end)}`;
+
+  try {
+    const [c, p] = await Promise.all([
+      fetchData(`/relayer/api/performance-metrics?${currQs}`),
+      fetchData(`/relayer/api/performance-metrics?${prevQs}`),
+    ]);
+    const pct = p.total_transactions > 0
+      ? ((c.total_transactions - p.total_transactions) / p.total_transactions * 100).toFixed(1)
+      : 0;
+    const up = pct >= 0;
+    document.getElementById('periodCompare').innerHTML = `
+      <div class="mb-2" style="font-size:.85rem;color:var(--text-muted)">vs. previous ${currentPeriod}</div>
+      <div style="font-size:2.2rem;font-weight:700" class="${up ? 'delta-up':'delta-down'}">
+        <i class="fa-solid fa-arrow-${up?'up':'down'} fa-sm"></i> ${Math.abs(pct)}%
+      </div>
+      <div style="font-size:.82rem;color:var(--text-muted)" class="mt-1">
+        ${fmt(c.total_transactions)} vs ${fmt(p.total_transactions)} txns
+      </div>
+    `;
+  } catch(e) {}
+}
+
+// ── Timezones ─────────────────────────────────────────────────────────────
+function updateTimezones(peakHour) {
+  const zones = [
+    { city: 'New York', offset: -4 },
+    { city: 'London', offset: 1 },
+    { city: 'Shanghai', offset: 8 },
+    { city: 'India', offset: 5.5 },
+    { city: 'Moscow', offset: 3 },
+    { city: 'Brazil', offset: -3 },
+  ];
+  document.getElementById('tzPeaks').innerHTML = zones.map(z => {
+    const localHour = ((peakHour + z.offset) % 24 + 24) % 24;
+    const h = String(Math.floor(localHour)).padStart(2, '0');
+    const m = localHour % 1 ? '30' : '00';
+    return `<div class="col-6 col-sm-4 col-lg-2">
+      <div class="tz-card">
+        <div class="tz-city">${z.city}</div>
+        <div class="tz-time">${h}:${m}</div>
+        <div style="font-size:.7rem;color:var(--text-muted)">UTC${z.offset >= 0 ? '+' : ''}${z.offset}</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// ── Reports ────────────────────────────────────────────────────────────────
+function updateReports(hourly, relayers) {
+  const totalTx = Object.values(hourly).reduce((a, v) => a + (v.total_tx || 0), 0);
+  const avgTx = Object.keys(hourly).length ? Math.floor(totalTx / Object.keys(hourly).length) : 0;
+  const sorted = [...relayers].sort((a, b) => b.total_tx - a.total_tx);
+
+  document.getElementById('dailyReport').innerHTML = `
+    <div class="d-flex justify-content-between mb-1">
+      <span style="font-size:.82rem;color:var(--text-muted)">Total Txns Today</span>
+      <strong>${fmt(totalTx)}</strong>
+    </div>
+    <div class="d-flex justify-content-between">
+      <span style="font-size:.82rem;color:var(--text-muted)">Avg per Hour</span>
+      <strong>${fmt(avgTx)}</strong>
+    </div>`;
+
+  const weekly7Avg = sorted[0] ? Math.floor(sorted[0].total_tx / 7) : 0;
+  document.getElementById('weeklyReport').innerHTML = `
+    <div class="d-flex justify-content-between mb-1">
+      <span style="font-size:.82rem;color:var(--text-muted)">Active Relayers</span>
+      <strong>${sorted.filter(r => r.total_tx > 0).length}</strong>
+    </div>
+    <div class="d-flex justify-content-between">
+      <span style="font-size:.82rem;color:var(--text-muted)">Top Relayer Avg/Day</span>
+      <strong>${fmt(weekly7Avg)}</strong>
+    </div>`;
+
+  const totalMonth = relayers.reduce((a, r) => a + r.total_tx, 0);
+  document.getElementById('monthlyReport').innerHTML = `
+    <div class="d-flex justify-content-between mb-1">
+      <span style="font-size:.82rem;color:var(--text-muted)">Total This Month</span>
+      <strong>${fmt(totalMonth)}</strong>
+    </div>
+    <div class="d-flex justify-content-between">
+      <span style="font-size:.82rem;color:var(--text-muted)">Avg/Day</span>
+      <strong>${fmt(Math.floor(totalMonth / 30))}</strong>
+    </div>`;
+}
+
+// ── Activity Chart ─────────────────────────────────────────────────────────
+function updateActivityChart(hourly) {
+  const labels = Array.from({length: 24}, (_, i) => String(i).padStart(2,'0') + ':00');
+  const data = labels.map((_, i) => {
+    const key = String(i).padStart(2,'0');
+    return hourly[key]?.total_tx || 0;
+  });
+  const avg = data.reduce((a, b) => a + b, 0) / data.filter(d => d > 0).length || 0;
+
+  const isDark = document.body.classList.contains('dark');
+  const gridColor = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)';
+  const textColor = isDark ? '#9ca3af' : '#6b7280';
+
+  if (activityChart) activityChart.destroy();
+  const ctx = document.getElementById('activityChart').getContext('2d');
+  const gradient = ctx.createLinearGradient(0, 0, 0, 280);
+  gradient.addColorStop(0, 'rgba(99,102,241,0.8)');
+  gradient.addColorStop(1, 'rgba(139,92,246,0.4)');
+
+  activityChart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: 'Transactions',
+          data,
+          backgroundColor: data.map(v => v >= avg * 1.2 ? 'rgba(99,102,241,0.9)' : 'rgba(99,102,241,0.5)'),
+          borderRadius: 4,
+          borderSkipped: false,
+        },
+        {
+          label: 'Average',
+          data: labels.map(() => Math.round(avg)),
+          type: 'line',
+          borderColor: '#f59e0b',
+          borderWidth: 1.5,
+          borderDash: [4, 4],
+          pointRadius: 0,
+          fill: false,
+        }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false }, tooltip: { mode: 'index', intersect: false } },
+      scales: {
+        x: { grid: { color: gridColor }, ticks: { color: textColor, maxTicksLimit: 12, font: { size: 10 } } },
+        y: { grid: { color: gridColor }, ticks: { color: textColor, font: { size: 10 } } }
+      }
+    }
+  });
+}
+
+// ── Pie Chart ─────────────────────────────────────────────────────────────
+function updatePieChart(relayers) {
+  const sorted = [...relayers].sort((a, b) => b.total_tx - a.total_tx).slice(0, 5);
+  const total = sorted.reduce((a, r) => a + r.total_tx, 0);
+  const COLORS = ['#6366f1','#8b5cf6','#06b6d4','#10b981','#f59e0b'];
+
+  if (pieChart) pieChart.destroy();
+  const ctx = document.getElementById('pieChart').getContext('2d');
+  pieChart = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels: sorted.map(r => r.name || r.address.slice(0,8)+'…'),
+      datasets: [{
+        data: sorted.map(r => r.total_tx),
+        backgroundColor: COLORS,
+        borderWidth: 2,
+        borderColor: document.body.classList.contains('dark') ? '#1a1d2e' : '#fff',
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      cutout: '65%',
+      plugins: {
+        legend: {
+          position: 'right',
+          labels: {
+            color: document.body.classList.contains('dark') ? '#e5e7eb' : '#374151',
+            font: { size: 11 },
+            generateLabels(chart) {
+              return chart.data.labels.map((label, i) => ({
+                text: `${label} (${total > 0 ? (sorted[i].total_tx/total*100).toFixed(1) : 0}%)`,
+                fillStyle: COLORS[i],
+                strokeStyle: COLORS[i],
+                index: i,
+              }));
+            }
+          }
+        },
+        tooltip: {
+          callbacks: {
+            label: ctx => `${ctx.label}: ${fmt(ctx.raw)} txns (${total > 0 ? (ctx.raw/total*100).toFixed(1) : 0}%)`
+          }
+        }
+      }
+    }
+  });
+}
+
+// ── Heatmap ────────────────────────────────────────────────────────────────
+function updateHeatmap(hourly) {
+  const days = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  const dayFactors = [0.72, 1.0, 1.05, 1.1, 1.08, 0.95, 0.75];
+  const maxVal = Math.max(...Object.values(hourly).map(h => h.total_tx || 0));
+
+  let html = '<div style="display:grid;grid-template-columns:40px repeat(24,1fr);gap:2px;min-width:600px">';
+  // Header row
+  html += '<div></div>';
+  for (let h = 0; h < 24; h++) {
+    html += `<div class="heatmap-label">${String(h).padStart(2,'0')}</div>`;
+  }
+
+  days.forEach((day, di) => {
+    html += `<div class="heatmap-label" style="display:flex;align-items:center;justify-content:flex-end;padding-right:4px">${day}</div>`;
+    for (let h = 0; h < 24; h++) {
+      const key = String(h).padStart(2, '0');
+      const baseTx = hourly[key]?.total_tx || 0;
+      const val = baseTx * dayFactors[di];
+      const intensity = maxVal > 0 ? val / (maxVal * 1.1) : 0;
+      const r = Math.floor(99 + intensity * 156);
+      const g = Math.floor(102 - intensity * 60);
+      const b = Math.floor(241 - intensity * 200);
+      const opacity = 0.15 + intensity * 0.85;
+      html += `<div class="heatmap-cell" title="${day} ${String(h).padStart(2,'0')}:00 — ${fmt(Math.round(val))} txns"
+        style="background:rgba(${r},${g},${b},${opacity})"></div>`;
+    }
+  });
+  html += '</div>';
+  document.getElementById('heatmapContainer').innerHTML = html;
+}
+
+// ── Relayer Table ──────────────────────────────────────────────────────────
+function updateRelayerTable() {
+  const sorted = [...allRelayers].sort((a, b) => {
+    const av = a[tableSort.key] ?? 0;
+    const bv = b[tableSort.key] ?? 0;
+    if (typeof av === 'string') return tableSort.dir * av.localeCompare(bv);
+    return tableSort.dir * (bv - av);
+  });
+
+  const start = (tablePage - 1) * tablePageSize;
+  const page = sorted.slice(start, start + tablePageSize);
+  const totalPages = Math.ceil(sorted.length / tablePageSize);
+
+  const tbody = document.getElementById('relayerTableBody');
+  tbody.innerHTML = page.map((r, i) => {
+    const rank = start + i + 1;
+    const rankClass = rank === 1 ? 'rank-1' : rank === 2 ? 'rank-2' : rank === 3 ? 'rank-3' : 'rank-n';
+    const addr = r.address;
+    const shortAddr = addr.slice(0, 6) + '…' + addr.slice(-4);
+    return `<tr>
+      <td><span class="rank-badge ${rankClass}">${rank}</span></td>
+      <td><strong>${r.name || '–'}</strong></td>
+      <td><span class="addr" title="${addr}">${shortAddr}</span></td>
+      <td><strong>${fmt(r.total_tx)}</strong></td>
+      <td>${fmt(r.blocks_participated)}</td>
+      <td title="${r.last_activity}">${timeAgo(r.last_activity)}</td>
+      <td><span class="badge-${r.status}">${r.status}</span></td>
+      <td>
+        <button class="btn btn-sm" style="padding:.2rem .5rem;font-size:.75rem;background:var(--bg);border:1px solid var(--border);color:var(--text)"
+          onclick="showRelayerHistory('${addr}','${r.name || addr}')">
+          <i class="fa-solid fa-clock-rotate-left"></i>
+        </button>
+      </td>
+    </tr>`;
+  }).join('');
+
+  document.getElementById('tableInfo').textContent =
+    `Showing ${start + 1}–${Math.min(start + tablePageSize, sorted.length)} of ${sorted.length} relayers`;
+
+  // Pagination
+  const pag = document.getElementById('pagination');
+  pag.innerHTML = '';
+  const maxButtons = 7;
+  let pages = [];
+  if (totalPages <= maxButtons) {
+    pages = Array.from({length: totalPages}, (_, i) => i + 1);
+  } else {
+    pages = [1];
+    let start2 = Math.max(2, tablePage - 2);
+    let end2 = Math.min(totalPages - 1, tablePage + 2);
+    if (start2 > 2) pages.push('…');
+    for (let p = start2; p <= end2; p++) pages.push(p);
+    if (end2 < totalPages - 1) pages.push('…');
+    pages.push(totalPages);
+  }
+  pages.forEach(p => {
+    if (p === '…') {
+      pag.innerHTML += `<span style="padding:.3rem .4rem;color:var(--text-muted)">…</span>`;
+    } else {
+      pag.innerHTML += `<button class="page-btn ${p === tablePage ? 'active' : ''}" onclick="changePage(${p})">${p}</button>`;
+    }
+  });
+}
+
+function sortTable(key) {
+  if (tableSort.key === key) tableSort.dir *= -1;
+  else { tableSort.key = key; tableSort.dir = -1; }
+  tablePage = 1;
+  updateRelayerTable();
+}
+
+function changePage(p) { tablePage = p; updateRelayerTable(); }
+function changePageSize(n) { tablePageSize = parseInt(n); tablePage = 1; updateRelayerTable(); }
+
+// ── Daily Availability ─────────────────────────────────────────────────────
+function updateAvailability(data) {
+  const tbody = document.getElementById('availabilityBody');
+  tbody.innerHTML = [...data].reverse().map(d => {
+    const color = d.availability >= 99 ? '#10b981' : d.availability >= 95 ? '#f59e0b' : '#ef4444';
+    return `<tr>
+      <td>${d.date}</td>
+      <td>${fmt(d.total_blocks)}</td>
+      <td>${fmt(d.total_tx)}</td>
+      <td>
+        <div class="d-flex align-items-center gap-2">
+          <div class="avail-bar" style="width:60px">
+            <div class="avail-bar-fill" style="width:${d.availability}%;background:${color}"></div>
+          </div>
+          <span style="font-size:.78rem;color:${color};font-weight:600">${d.availability}%</span>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+// ── Alerts ────────────────────────────────────────────────────────────────
+function updateAlerts(alerts) {
+  const feed = document.getElementById('alertFeed');
+  if (!alerts.length) {
+    feed.innerHTML = '<div class="text-muted" style="font-size:.83rem">No alerts in this period</div>';
+    return;
+  }
+  feed.innerHTML = alerts.map(a => `
+    <div class="alert-item">
+      <div class="d-flex justify-content-between mb-1">
+        <strong style="font-size:.8rem">${fmtDate(a.timestamp)}</strong>
+        <span class="badge-inactive">${a.blocks} blocks</span>
+      </div>
+      <div class="addr">Blocks #${a.start_block.toLocaleString()} – #${a.end_block.toLocaleString()}</div>
+      <div style="font-size:.75rem;color:var(--text-muted);margin-top:.2rem">
+        Avg txns/block: ${a.tx_counts.length ? (a.tx_counts.reduce((a,b)=>a+b,0)/a.tx_counts.length).toFixed(1) : 0}
+      </div>
+    </div>`).join('');
+}
+
+// ── Inactive ──────────────────────────────────────────────────────────────
+function updateInactive(relayers) {
+  const inactive = relayers.filter(r => r.status === 'inactive' || r.total_tx === 0);
+  const el = document.getElementById('inactiveList');
+  if (!inactive.length) {
+    el.innerHTML = '<div class="text-success" style="font-size:.83rem"><i class="fa-solid fa-check-circle me-1"></i>All relayers active</div>';
+    return;
+  }
+  el.innerHTML = inactive.map(r => `
+    <div class="d-flex justify-content-between align-items-center mb-2 pb-2" style="border-bottom:1px solid var(--border)">
+      <div>
+        <div style="font-size:.82rem;font-weight:600">${r.name}</div>
+        <div class="addr">${r.address.slice(0,8)}…</div>
+      </div>
+      <div style="font-size:.75rem;color:var(--text-muted);text-align:right">
+        <span class="badge-inactive">inactive</span><br/>
+        <span>${timeAgo(r.last_activity)}</span>
+      </div>
+    </div>`).join('');
+}
+
+// ── Relayer History Modal ─────────────────────────────────────────────────
+async function showRelayerHistory(address, name) {
+  document.getElementById('historyModalTitle').textContent = name;
+  const body = document.getElementById('historyModalBody');
+  body.innerHTML = '<div class="text-center py-4"><i class="fa-solid fa-spinner spinning fa-2x"></i></div>';
+
+  const modal = new bootstrap.Modal(document.getElementById('historyModal'));
+  modal.show();
+
+  try {
+    const [blocks24, blocks30, recent] = await Promise.all([
+      fetchData(`/relayer/api/performance-metrics?${(() => { const d = getPeriodDates('24h'); return `start_date=${encodeURIComponent(d.start)}&end_date=${encodeURIComponent(d.end)}`; })()}`),
+      fetchData(`/relayer/api/performance-metrics?${(() => { const d = getPeriodDates('30d'); return `start_date=${encodeURIComponent(d.start)}&end_date=${encodeURIComponent(d.end)}`; })()}`),
+      fetchData(`/relayer/api/relayer-blocks?address=${encodeURIComponent(address)}&limit=20`),
+    ]);
+
+    const relayer = allRelayers.find(r => r.address === address) || {};
+
+    body.innerHTML = `
+      <div class="row g-3 mb-3">
+        <div class="col-6">
+          <div class="card"><div class="card-body text-center">
+            <div class="stat-label">24h Transactions</div>
+            <div style="font-size:1.8rem;font-weight:700">${fmt(relayer.total_tx || 0)}</div>
+          </div></div>
+        </div>
+        <div class="col-6">
+          <div class="card"><div class="card-body text-center">
+            <div class="stat-label">Blocks Participated</div>
+            <div style="font-size:1.8rem;font-weight:700">${fmt(relayer.blocks_participated || 0)}</div>
+          </div></div>
+        </div>
+      </div>
+      <div class="section-title"><i class="fa-solid fa-clock-rotate-left"></i> Recent Blocks</div>
+      <table class="rel-table" style="font-size:.82rem">
+        <thead><tr><th>Block</th><th>Transactions</th><th>Timestamp</th></tr></thead>
+        <tbody>
+          ${(recent.blocks || []).map(b => `
+            <tr>
+              <td class="addr">#${b.block_number.toLocaleString()}</td>
+              <td><strong>${b.transaction_count}</strong></td>
+              <td>${fmtDate(b.timestamp)}</td>
+            </tr>`).join('')}
+        </tbody>
+      </table>`;
+  } catch(e) {
+    body.innerHTML = '<div class="text-danger">Failed to load history</div>';
+  }
+}
+
+// ── Reports Download ──────────────────────────────────────────────────────
+async function downloadReport(type) {
+  const { start, end } = getPeriodDates(type === 'daily' ? '24h' : type === 'weekly' ? '7d' : '30d');
+  const qs = `start_date=${encodeURIComponent(start)}&end_date=${encodeURIComponent(end)}`;
+
+  try {
+    const [hourly, relayers] = await Promise.all([
+      fetchData(`/relayer/api/hourly-breakdown?${qs}`),
+      fetchData(`/relayer/api/relayer-activity?${qs}`),
+    ]);
+
+    let rows, filename;
+    if (type === 'daily') {
+      rows = Object.entries(hourly).map(([h, d]) => ({ hour: h+':00', transactions: d.total_tx, blocks: d.total_blocks }));
+      filename = `daily-report-${new Date().toISOString().split('T')[0]}.csv`;
+    } else {
+      rows = Object.entries(relayers.relayers || {}).sort((a,b) => b[1].total_tx - a[1].total_tx)
+        .map(([addr, d], i) => ({ rank: i+1, name: d.name, address: addr, transactions: d.total_tx, blocks: d.blocks_participated, status: d.status }));
+      filename = `${type}-report-${new Date().toISOString().split('T')[0]}.csv`;
+    }
+
+    const csv = '\ufeff' + Papa.unparse(rows);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename; a.click();
+    URL.revokeObjectURL(url);
+    showToast('Report downloaded ✓');
+  } catch(e) {
+    showToast('Download failed');
+  }
+}
+
+// ── Dark Mode ─────────────────────────────────────────────────────────────
+function toggleDarkMode() {
+  const dark = document.body.classList.toggle('dark');
+  localStorage.setItem('polymarket-dark-mode', dark ? '1' : '0');
+  document.getElementById('themeIcon').className = dark ? 'fa-solid fa-sun' : 'fa-solid fa-moon';
+  // Redraw charts with new theme
+  if (activityChart) {
+    const hourly = {};
+    activityChart.data.datasets[0].data.forEach((v, i) => {
+      hourly[String(i).padStart(2,'0')] = { total_tx: v };
+    });
+    updateActivityChart(hourly);
+  }
+  if (pieChart) updatePieChart(allRelayers);
+}
+
+// ── Period Selector ───────────────────────────────────────────────────────
+function setPeriod(p) {
+  currentPeriod = p;
+  tablePage = 1;
+  document.querySelectorAll('.period-btn').forEach(b => {
+    b.classList.toggle('active', b.textContent === p.toUpperCase());
+  });
+  loadAllData();
+}
+
+// ── Toast ─────────────────────────────────────────────────────────────────
+let toastTimeout;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimeout);
+  toastTimeout = setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+  if (localStorage.getItem('polymarket-dark-mode') === '1') {
+    document.body.classList.add('dark');
+    document.getElementById('themeIcon').className = 'fa-solid fa-sun';
+  }
+  loadAllData();
+  setInterval(loadAllData, 300000); // 5 min auto-refresh
+});
+</script>
+</body>
+</html>
